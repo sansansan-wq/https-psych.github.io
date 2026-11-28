@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>心理年龄测试</title>
+<style>
+:root { color-scheme: light; --ink:#172721; --muted:#50625a; --line:#d4dfd9; --green:#164c3c; }
+* { box-sizing:border-box; }
+body { margin:0; background:#edf2ee; color:var(--ink); font: 16px/1.7 system-ui,"Microsoft YaHei",sans-serif; }
+main { max-width:720px; margin:auto; padding:24px 16px 44px; }
+header { font-size:.9rem; letter-spacing:.14em; padding:0 4px 16px; border-bottom:1px solid var(--line); }
+section { background:#fff; border:1px solid var(--line); border-radius:24px; padding:clamp(21px,5vw,44px); margin-top:22px; }
+[hidden] { display:none !important; }
+h1,h2,h3,p { margin:0 0 14px; }
+h1 { font-size:clamp(2.25rem,8vw,4rem); line-height:1.13; letter-spacing:-.055em; }
+h2 { line-height:1.4; }
+.muted, footer { color:var(--muted); }
+label { display:block; margin-top:25px; font-weight:650; }
+input, button { font:inherit; border-radius:12px; }
+input { width:100%; padding:12px; border:1px solid #879c91; margin:6px 0 16px; }
+button { min-height:48px; padding:10px 16px; border:1px solid var(--green); cursor:pointer; background:var(--green); color:white; }
+button:focus-visible, input:focus-visible { outline:3px solid #b36a29; outline-offset:3px; }
+.full, .options button { width:100%; }
+.options { display:grid; gap:10px; margin:20px 0; }
+.options button, .secondary { background:white; color:var(--green); }
+.options button { text-align:left; border-color:var(--line); }
+.options button[aria-pressed="true"] { background:#e0eee6; border-color:var(--green); font-weight:650; }
+.row { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; align-items:center; }
+progress { display:block; width:100%; margin:8px 0 24px; accent-color:var(--green); }
+.metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin:20px 0; }
+.metrics div { background:#edf4ef; padding:10px 7px; border-radius:12px; text-align:center; }
+.metrics strong { display:block; font-size:clamp(1.1rem,5vw,1.9rem); font-variant-numeric:tabular-nums; }
+.metrics span { font-size:.875rem; }
+article { border-top:1px solid var(--line); padding:18px 0 5px; }
+article h3 { font-size:1.05rem; }
+footer { padding:20px 4px 0; font-size:.875rem; }
+</style>
+</head>
+<body>
+<main>
+  <header>心理年龄测试</header>
+  <section id="intro">
+    <h1>心理年龄测试</h1>
+    <p class="muted">用 30 道生活情境题，看看你如何处理压力、做决定，以及和别人相处。</p>
+    <form id="start">
+      <label for="age">你的实际年龄（周岁）</label>
+      <input id="age" type="number" inputmode="numeric" min="12" max="120" step="1" required placeholder="请输入 12–120 的整数">
+      <button class="full">开始测试</button>
+    </form>
+  </section>
+  <section id="quiz" hidden>
+    <div class="row muted"><span>选最接近你近三个月实际表现的一项</span><span id="count"></span></div>
+    <progress id="progress" max="30" value="0" aria-label="答题进度"></progress>
+    <h2 id="question" tabindex="-1"></h2>
+    <div class="options" id="options" role="group" aria-labelledby="question"></div>
+    <div class="row"><button class="secondary" id="back">上一题</button><button id="next" aria-disabled="true">下一题</button></div>
+    <p id="notice" role="status"></p>
+  </section>
+  <section id="result" hidden>
+    <h2 id="resultTitle" tabindex="-1">你的测试结果</h2>
+    <div class="metrics" id="metrics"></div>
+    <p id="summary"></p>
+    <div id="analysis"></div>
+    <p class="muted">年龄按 12–80 岁区间映射，各维度等权。实际年龄仅用于比较，差值尤其会受区间限制影响。</p>
+    <button class="secondary" id="reset">重新测试</button>
+  </section>
+  <footer>娱乐性自我探索。题目和年龄换算未经心理测量学验证，结果不能用于诊断。年龄和答案仅在当前页面计算，刷新即清空。</footer>
+</main>
+<script>
+'use strict';
+const dimensions = [
+  ['情绪调节','你倾向先行动，再消化感受。','你有时能暂停思考，压力大时更容易沿用熟悉的反应。','你通常能留出一点空间，辨认感受后再选择行动。','下次情绪升高时，写下感受、触发事件和当下最需要的一件事。'],
+  ['计划与取舍','你更愿意在行动中找方向，计划容易随眼前情况变化。','你会为重要事项做些安排，同时保留临场调整的余地。','你倾向预先比较后果，并给重要事项安排缓冲。','为一件正在拖延的事写下最小下一步和执行时间。'],
+  ['关系与边界','面对关系压力，你较容易暂时回避，或优先响应当下情绪。','你会尝试沟通，遇到强烈分歧时可能需要更多准备。','你倾向表达具体需求，同时给对方留下回应空间。','用一句“当……时，我感到……，我希望……”练习表达要求。'],
+  ['适应与复盘','你比较依赖直觉或既有方法，遇到突变时会先处理眼前问题。','你能在部分情境下调整做法，往往需要一点试错时间。','你倾向重新判断局势、尝试替代方案，并从过程里总结。','复盘一次小变动，分别记下可控因素、不可控因素和下次尝试。'],
+  ['自我认知','你的自我评价容易随近期反馈或结果波动。','你已有一些稳定的判断，对部分需求还在探索。','你倾向依据自己的价值和长期表现理解自己。','写下近一周最有能量和最耗能的各一件事，比较其中的共同线索。'],
+  ['责任与执行','你更偏向用短期反馈带动行动，持续执行需要外部节奏。','你通常能完成明确承诺，碰到积压或阻力时会调整节奏。','你倾向提前沟通障碍，并把承诺变成可以跟进的行动。','给一个承诺设定检查点，提前说明延期时如何通知相关的人。']
+];
+const groups = [
+  [
+    ['收到一条语气生硬的消息，你通常怎么处理？','马上回一句','先不回，等心情好些再看','确认对方的意思后再回复','先辨别自己的感受，再就具体事情沟通'],
+    ['事情没按预期发展，你第一反应是？','立刻发泄一下','先换件事做','等情绪缓下来再看怎么处理','承认失望，再区分感受和当下能做的事'],
+    ['紧张到睡不着时，你更可能？','拿起手机刷到困','听东西转移注意力','记下担心的事，明天再处理','记下顾虑，为可处理的部分定一步行动'],
+    ['被当众指出失误，你会？','当场辩解或回击','先沉默，之后再想','先问清具体错误','稳定情绪，厘清事实并安排修正'],
+    ['压力接连积累时，你会？','撑到忍不住再说','通过喜欢的活动缓一缓','找人聊或主动休息','找出压力来源，安排休息与求助']
+  ],
+  [
+    ['遇到一次计划外的消费机会，你会？','喜欢就买','看看手头还有多少钱','等一天再决定','比较使用频率、预算与替代方案'],
+    ['同时有几件事要完成，你会？','先做最想做的','先做最快能结束的','按截止时间和重要程度排序','排序并为高风险事项预留缓冲'],
+    ['接到一个周期很长的任务，你通常？','快到期再集中做','想到时就做一点','分阶段安排时间','拆成里程碑，并定期检查进度'],
+    ['两个好机会冲突时，你会？','选当下更兴奋的','听身边人的建议','比较收益和时间成本','依据当前目标取舍，并考虑放弃另一项的代价'],
+    ['安排周末时，你通常？','到时候看心情','先约最想参加的活动','协调休息、活动与待办','明确优先事项，同时留出机动时间']
+  ],
+  [
+    ['朋友提出你不愿答应的请求，你会？','先答应，之后再想办法','找个理由推迟回复','直接说明这次不方便','表达理解，说明边界并讨论可行替代'],
+    ['和亲近的人意见相反时，你会？','坚持到对方让步','先把话题放下','表达自己的看法，也听对方解释','确认双方在意的点，再找可以接受的安排'],
+    ['朋友连续几次迟到，你会？','突然发火或疏远','偶尔开玩笑提醒','说清楚迟到给自己带来的影响','讨论双方能遵守的约定和迟到时的处理方式'],
+    ['有人向你倾诉，你通常？','马上说他应该怎么办','听完后讲自己的类似经验','先听，等对方想听建议时再说','确认对方需要倾听还是建议，并尊重自己的时间'],
+    ['发现自己误会了别人，你会？','等事情自然过去','之后用行动补偿','主动道歉并解释误会','承认影响，询问怎样修复并调整做法']
+  ],
+  [
+    ['临时取消期待已久的安排，你会？','今天的兴致一下没了','临时找件别的事做','把最想做的部分换天安排','判断哪些目标还可实现，并重新安排'],
+    ['熟悉的方法突然不管用了，你会？','再用原办法多试几次','换个办法碰碰运气','找出卡住的环节再调整','验证原因，用小范围尝试比较新办法'],
+    ['学一个陌生技能遇到瓶颈，你会？','暂时放弃','换一种教程试试','找人针对难点给反馈','细化难点，练习后回看反馈并调整'],
+    ['团队临时改变方向，你会？','先抱怨改变太突然','等别人告诉自己怎么做','先问清新的目标和分工','确认变动原因、影响和可执行的下一步'],
+    ['完成一件不太顺利的事后，你通常？','结束了就翻篇','回想哪里运气不好','记下一个最值得改善的环节','找出有效做法和失误，为下次设计具体改变']
+  ],
+  [
+    ['看到别人取得你想要的成绩，你会？','开始怀疑自己的能力','先避开相关消息','想一想自己真正羡慕哪一部分','区分真实愿望与比较压力，再决定自己的方向'],
+    ['有人评价你不够擅长某件事，你会？','把这一句当成对自己的整体评价','找认可自己的人聊聊','判断评价有没有具体依据','把有证据的反馈用于调整，其余留待观察'],
+    ['需要描述自己的优点时，你会？','想别人曾经夸过什么','想到几个形容词就说','用做过的事举例','既举例说明优势，也说清它适用的情境'],
+    ['当多种生活方式都吸引你时，你会？','跟着当下最有感觉的走','参考身边人选什么','想想自己最近最需要什么','尝试小范围体验，再对照自己的长期价值'],
+    ['做完一件许多人称赞、自己却不喜欢的事，你会？','为了认可继续做','先看看有没有更好玩的选择','分清自己喜欢和消耗的部分','判断掌声和个人需求的权重，重新设置投入边界']
+  ],
+  [
+    ['答应帮忙后发现时间不够，你会？','到时候再看能不能做完','先尽量做，快到期再说明','尽早告知对方进度和困难','尽早沟通，并协商缩小范围、延期或交接'],
+    ['任务出错且影响了别人，你会？','先看看别人会不会发现','尽快修好，之后再说','及时说明问题和正在做的补救','同步影响范围、补救计划与后续检查时间'],
+    ['没人监督的例行任务，你会？','想起来时再做','依靠提醒，有空就处理','固定时间处理','固定时间，并设定遗漏时的补做安排'],
+    ['收到一项含糊的合作请求，你会？','先答应再说','按自己的理解开始','问清目标和截止日期','一起确认交付标准、分工和变动处理方式'],
+    ['发现一个长期承诺难以持续，你会？','慢慢减少投入，等对方发现','再坚持一阵，看会不会好转','和相关的人沟通并调整投入','说明限制，协商新承诺或交接时间']
+  ]
+];
+const questions = Array.from({length:5}, (_, round) =>
+  groups.map((group, dimension) => ({dimension, item:group[round]}))).flat();
+const get = id => document.getElementById(id);
+let age = 0;
+let index = 0;
+let answers = [];
+
+function show(id) {
+  ['intro','quiz','result'].forEach(view => { get(view).hidden = view !== id; });
+  window.scrollTo(0, 0);
+}
+
+function select(score) {
+  answers[index] = score;
+  get('notice').textContent = '';
+  get('next').setAttribute('aria-disabled', 'false');
+  Array.from(get('options').children).forEach(button => {
+    button.setAttribute('aria-pressed', String(Number(button.dataset.score) === score));
+  });
+}
+
+function render() {
+  const [prompt, ...choices] = questions[index].item;
+  get('count').textContent = `第 ${index + 1} / 30 题`;
+  get('progress').value = index + 1;
+  get('question').textContent = prompt;
+  get('notice').textContent = '';
+  get('options').replaceChildren();
+  const orders = [[0,2,1,3],[2,0,3,1],[3,1,2,0],[1,3,0,2]];
+  orders[index % orders.length].forEach((score, position) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.score = score;
+    button.textContent = `${'ABCD'[position]}. ${choices[score]}`;
+    button.setAttribute('aria-pressed', String(answers[index] === score));
+    button.onclick = () => select(score);
+    get('options').append(button);
+  });
+  get('back').disabled = index === 0;
+  get('next').textContent = index === 29 ? '查看结果' : '下一题';
+  get('next').setAttribute('aria-disabled', String(answers[index] === undefined));
+  get('question').focus();
+}
+
+function finish() {
+  const scores = dimensions.map(() => 0);
+  questions.forEach(({dimension}, position) => { scores[dimension] += answers[position]; });
+  const total = scores.reduce((sum, score) => sum + score, 0);
+  const estimate = Math.round(12 + (total / 90) * 68);
+  const delta = estimate - age;
+  const gap = Math.abs(delta);
+  get('metrics').innerHTML = `<div><span>心理年龄估算</span><strong>${estimate} 岁</strong></div>
+    <div><span>实际年龄</span><strong>${age} 岁</strong></div>
+    <div><span>年龄差值</span><strong>${delta > 0 ? '+' : delta < 0 ? '−' : ''}${gap} 岁</strong></div>`;
+  const comparison = delta === 0 ? '与你填写的实际年龄相同' :
+    `比你填写的实际年龄${delta > 0 ? '高' : '低'} ${gap} 岁`;
+  const context = gap <= 3 ? '整体估算与实际年龄接近。可以看看各个维度，找到你用得比较顺手的应对方式。' :
+    delta > 0 ? '你的整体答题得分映射到了较高年龄。可以看下面的分项，了解你在哪些情境下更常使用规划或反思。' :
+    '相对实际年龄，你的整体答题得分映射到了较低年龄。可以从分项看看，哪些情境下你更依赖直觉，哪些情况下你习惯先梳理再行动。';
+  get('summary').textContent = `你的心理年龄估算${comparison}。${context} 年龄差值不代表心理健康程度。`;
+  get('analysis').replaceChildren();
+  dimensions.forEach(([name, low, middle, high, exercise], position) => {
+    const score = scores[position];
+    const article = document.createElement('article');
+    const title = document.createElement('h3');
+    const observation = document.createElement('p');
+    const practice = document.createElement('p');
+    title.textContent = `${name} · ${score}/15`;
+    observation.textContent = score <= 4 ? low : score <= 10 ? middle : high;
+    practice.textContent = exercise;
+    article.append(title, observation, practice);
+    get('analysis').append(article);
+  });
+  show('result');
+  get('resultTitle').focus();
+}
+
+get('start').onsubmit = event => {
+  event.preventDefault();
+  age = get('age').valueAsNumber;
+  index = 0;
+  answers = [];
+  show('quiz');
+  render();
+};
+get('back').onclick = () => {
+  if (index === 0) return;
+  index -= 1;
+  render();
+};
+get('next').onclick = () => {
+  if (answers[index] === undefined) {
+    get('notice').textContent = '请先选择一个答案。';
+    return;
+  }
+  if (index === questions.length - 1) {
+    finish();
+    return;
+  }
+  index += 1;
+  render();
+};
+get('reset').onclick = () => {
+  get('start').reset();
+  show('intro');
+  get('age').focus();
+};
+</script>
+</body>
+</html>
